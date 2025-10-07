@@ -2,8 +2,10 @@ package model;
 
 import java.awt.Color;
 import java.io.File;
+import java.io.Serializable;
 
-public class DocumentData {
+public class DocumentData implements Serializable {
+    private static final long serialVersionUID = 1L;
 
     private String titre;       // Le lien ou titre du document
     private String texte;       // Le texte à afficher dans le PDF
@@ -29,40 +31,20 @@ public class DocumentData {
         this.imageHeight = imageHeight;
     }
 
-    // Getters
-    public String getTitre() {
-        return titre;
-    }
+ // --- Getters & Setters ---
+    public String getTitre() { return titre; }
+    public String getTexte() { return texte; }
+    public String getPolice() { return police; }
+    public Color getCouleur() { return couleur; }
+    public File getImage() { return image; }
+    public int getImageX() { return imageX; }
+    public int getImageY() { return imageY; }
+    public int getImageWidth() { return imageWidth; }
+    public int getImageHeight() { return imageHeight; }
 
-    public String getTexte() {
-        return texte;
-    }
-
-    public String getPolice() {
-        return police;
-    }
-
-    public Color getCouleur() {
-        return couleur;
-    }
-
-    public File getImage() {
-        return image;
-    }
-
-    public int getImageX() {
-        return imageX;
-    }
-
-    public int getImageY() {
-        return imageY;
-    }
-
-    public int getImageWidth() {
-        return imageWidth;
-    }
-
-    public int getImageHeight() {
-        return imageHeight;
-    }
+    public void setTitre(String titre) { this.titre = titre; }
+    public void setTexte(String texte) { this.texte = texte; }
+    public void setPolice(String police) { this.police = police; }
+    public void setCouleur(Color couleur) { this.couleur = couleur; }
+    public void setImage(File image) { this.image = image; }
 }

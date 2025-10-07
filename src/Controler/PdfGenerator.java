@@ -2,6 +2,7 @@ package Controler;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory;
@@ -10,91 +11,131 @@ import com.google.zxing.*;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.qrcode.QRCodeWriter;
 
-import java.awt.Color;
-import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.IOException;
 import javax.imageio.ImageIO;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.util.ArrayList;
+import java.util.List;
 
 public class PdfGenerator {
 
-    /**
-     * Crée un PDF avec texte, QR code, couleur, police et image utilisateur.
-     */
     public static void createPdfWithQr(String filePath, String titre, String texte, String qrData,
                                        String police, Color couleur, File image,
                                        int imageX, int imageY, int imageWidth, int imageHeight)
             throws IOException, WriterException {
 
         PDDocument document = new PDDocument();
-        PDPage page = new PDPage();
+        PDPage page = new PDPage(PDRectangle.A4);
         document.addPage(page);
 
-        // Génération du QR code
-        QRCodeWriter qrWriter = new QRCodeWriter();
-        BufferedImage qrImage = MatrixToImageWriter.toBufferedImage(
-                qrWriter.encode(qrData, BarcodeFormat.QR_CODE, 100, 100)
-        );
+        PDRectangle mediaBox = page.getMediaBox();
+        float margin = 50;
+        float width = mediaBox.getWidth() - 2 * margin;
+        float startY = mediaBox.getHeight() - margin;
 
-        // Chargement de la police TTF depuis le système
+        // Police
         PDType0Font font = PDType0Font.load(document, getFontFile(police));
 
-        // Conversion couleur Java -> PDFBox
+        // Couleur
         float r = couleur.getRed() / 255f;
         float g = couleur.getGreen() / 255f;
         float b = couleur.getBlue() / 255f;
 
-        try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+        // QR code
+        QRCodeWriter qrWriter = new QRCodeWriter();
+        BufferedImage qrImage = MatrixToImageWriter.toBufferedImage(
+                qrWriter.encode(qrData == null ? "" : qrData, BarcodeFormat.QR_CODE, 100, 100)
+        );
 
-            // Titre
+        PDPageContentStream content = new PDPageContentStream(document, page);
+
+        // --- Titre ---
+        content.beginText();
+        content.setFont(font, 20);
+        content.setNonStrokingColor(r, g, b);
+        content.newLineAtOffset(margin, startY);
+        content.showText(titre);
+        content.endText();
+
+        // --- Texte principal avec gestion du wrapping ---
+        float fontSize = 12;
+        float leading = 1.5f * fontSize; // espace entre lignes
+        float currentY = startY - 40;
+
+        List<String> lignes = wrapText(texte, font, fontSize, width);
+
+        for (String ligne : lignes) {
+            // Si on dépasse le bas de la page, nouvelle page
+            if (currentY <= margin + leading) {
+                content.close();
+                page = new PDPage(PDRectangle.A4);
+                document.addPage(page);
+                content = new PDPageContentStream(document, page);
+                currentY = mediaBox.getHeight() - margin;
+            }
+
             content.beginText();
-            content.setFont(font, 18);
+            content.setFont(font, fontSize);
             content.setNonStrokingColor(r, g, b);
-            content.newLineAtOffset(50, 700);
-            content.showText(titre);
+            content.newLineAtOffset(margin, currentY);
+            content.showText(ligne);
             content.endText();
 
-            // Texte
-            content.beginText();
-            content.setFont(font, 14);
-            content.setNonStrokingColor(r, g, b);
-            content.newLineAtOffset(50, 650);
-            content.showText(texte);
-            content.endText();
+            currentY -= leading;
+        }
 
-            // QR code
-            content.drawImage(JPEGFactory.createFromImage(document, qrImage), 50, 500, 100, 100);
+        // --- QR code ---
+        content.drawImage(JPEGFactory.createFromImage(document, qrImage), margin, margin, 100, 100);
 
-            // Image utilisateur
-            if (image != null && image.exists()) {
-                BufferedImage img = ImageIO.read(image);
-                if (img != null) {
-                    content.drawImage(JPEGFactory.createFromImage(document, img),
-                                      imageX, imageY, imageWidth, imageHeight);
-                } else {
-                    System.out.println("Erreur : impossible de lire l'image " + image.getAbsolutePath());
-                }
-            } else {
-                System.out.println("Aucune image sélectionnée ou fichier inexistant");
+        // --- Image utilisateur ---
+        if (image != null && image.exists()) {
+            BufferedImage userImg = ImageIO.read(image);
+            if (userImg != null) {
+                content.drawImage(JPEGFactory.createFromImage(document, userImg),
+                        imageX, imageY, imageWidth, imageHeight);
             }
         }
 
+        content.close();
         document.save(new File(filePath));
         document.close();
     }
 
     /**
-     * Récupère le fichier TTF correspondant au nom de police choisi.
-     * Si la police n’existe pas, renvoie Arial par défaut.
+     * Coupe le texte automatiquement pour ne pas dépasser la largeur donnée.
      */
+    private static List<String> wrapText(String text, PDType0Font font, float fontSize, float maxWidth) throws IOException {
+        List<String> lines = new ArrayList<>();
+        String[] paragraphs = text.split("\n");
+
+        for (String para : paragraphs) {
+            String[] words = para.split(" ");
+            StringBuilder line = new StringBuilder();
+
+            for (String word : words) {
+                String testLine = line + (line.length() > 0 ? " " : "") + word;
+                float size = font.getStringWidth(testLine) / 1000 * fontSize;
+                if (size > maxWidth) {
+                    lines.add(line.toString());
+                    line = new StringBuilder(word);
+                } else {
+                    if (line.length() > 0) line.append(" ");
+                    line.append(word);
+                }
+            }
+            lines.add(line.toString());
+            lines.add(""); // saut de ligne entre paragraphes
+        }
+
+        return lines;
+    }
+
     private static File getFontFile(String fontName) {
         String windowsFonts = System.getenv("WINDIR") + "\\Fonts\\";
-        File fontFile = new File(windowsFonts + fontName + ".ttf");
-
-        if (!fontFile.exists()) {
-            // fallback si la police n’est pas trouvée
-            fontFile = new File(windowsFonts + "arial.ttf");
-        }
-        return fontFile;
+        if (fontName == null) fontName = "arial";
+        File f = new File(windowsFonts + fontName + ".ttf");
+        if (f.exists()) return f;
+        return new File(windowsFonts + "arial.ttf");
     }
 }

@@ -3,12 +3,27 @@ package Controler;
 import model.DocumentData;
 import com.google.zxing.WriterException;
 import java.io.IOException;
+import java.io.*;
 
 public class PdfController {
 
     /**
      * Génère un PDF avec QR code, texte, couleur, police et image à partir des données du DocumentData.
      */
+	
+    public void sauvegarderProjet(DocumentData docData, File fichier) throws IOException {
+        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(fichier))) {
+            oos.writeObject(docData);
+        }
+    }
+
+    /** Charge un projet depuis un fichier .dat */
+    public DocumentData chargerProjet(File fichier) throws IOException, ClassNotFoundException {
+        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(fichier))) {
+            return (DocumentData) ois.readObject();
+        }
+    }
+
     public void genererPdf(DocumentData docData) throws IOException, WriterException {
         // On peut définir le chemin de sauvegarde dans le dossier Téléchargements de l'utilisateur
         String home = System.getProperty("user.home");
